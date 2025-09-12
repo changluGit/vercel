@@ -1,0 +1,24 @@
+{
+  "name": "vercel-gemini-api",
+  "version": "1.0.0",
+  "description": "A Vercel API for calling Gemini AI",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vercel dev",
+    "build": "echo 'No build step required'"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.1.3"
+  },
+  "devDependencies": {
+    "vercel": "^32.0.0"
+  },
+  "keywords": [
+    "vercel",
+    "gemini",
+    "ai",
+    "api"
+  ],
+  "author": "changlu",
+  "license": "MIT"
+}
