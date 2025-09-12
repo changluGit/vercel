@@ -82,8 +82,37 @@ export default async function handler(req) {
   }
 
   try {
+    // 检查请求体是否存在
+    if (!req.body) {
+      return new Response(
+        JSON.stringify({ error: 'Request body is empty' }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
+    
     // 解析请求体
-    const { prompt, images, options } = await req.json();
+    let prompt, images, options;
+    try {
+      const body = await req.json();
+      prompt = body.prompt;
+      images = body.images || [];
+      options = body.options || {};
+    } catch (jsonError) {
+      console.error("Error parsing JSON:", jsonError);
+      return new Response(
+        JSON.stringify({ 
+          error: 'Invalid JSON in request body',
+          details: jsonError.message
+        }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
     
     // 调用Gemini API
     const result = await callGeminiAPI(prompt, images, options);
