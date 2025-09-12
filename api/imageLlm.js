@@ -1,5 +1,3 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
 export const config = {
   runtime: 'edge',
 };
@@ -10,11 +8,8 @@ const API_KEYS = [
   "AIzaSyBli1QIqr2ETk8I_cvBgFun1yATt2paW5E"
 ];
 
-// 随机选择一个API密钥
-const randomApiKey = API_KEYS[Math.floor(Math.random() * API_KEYS.length)];
-
-// 初始化Google Generative AI客户端
-const genAI = new GoogleGenerativeAI(randomApiKey);
+// 定义模型名称
+const MODEL_NAME = "gemini-2.0-flash";
 
 /**
  * 通用调用Gemini API的方法
@@ -25,37 +20,66 @@ const genAI = new GoogleGenerativeAI(randomApiKey);
  */
 async function callGeminiAPI(prompt, images = [], options = {}) {
   try {
-    // 默认使用gemini-pro-vision模型，如果提供了图像则必须使用这个模型
-    const modelName = options.model || (images.length > 0 ? "gemini-pro-vision" : "gemini-pro");
+    // 随机选择一个API密钥
+    const apiKey = API_KEYS[Math.floor(Math.random() * API_KEYS.length)];
     
-    // 获取模型
-    const model = genAI.getGenerativeModel({ model: modelName });
+    // 默认使用gemini-2.0-flash模型
+    const modelName = options.model || MODEL_NAME;
     
-    // 构建内容数组
-    // 图片作为底图（上下文），文字作为提示词
-    const content = [];
+    // 构建API URL
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+    
+    // 构建请求体
+    const requestBody = {
+      contents: []
+    };
     
     // 添加图像内容（底图）
-    for (const image of images) {
-      content.push({
+    if (images && images.length > 0) {
+      const imageParts = images.map(image => ({
         inlineData: {
-          data: image.data, // base64编码的图像数据
+          data: image.data,
           mimeType: image.mimeType || "image/jpeg"
         }
+      }));
+      
+      requestBody.contents.push({
+        parts: imageParts
       });
     }
     
     // 添加文本内容（提示词）
     if (prompt) {
-      content.push({
-        text: prompt
+      requestBody.contents.push({
+        parts: [
+          {
+            text: prompt
+          }
+        ]
       });
     }
     
-    // 调用Gemini API
-    const result = await model.generateContent(content);
-    const response = await result.response;
-    const text = response.text();
+    // 发送请求到Gemini API
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey
+      },
+      body: JSON.stringify(requestBody)
+    });
+    
+    // 检查响应状态
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`API request failed with status ${response.status}: ${errorText}`);
+    }
+    
+    // 解析响应
+    const data = await response.json();
+    
+    // 提取文本响应
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "No response text found";
     
     return {
       success: true,
@@ -82,21 +106,25 @@ export default async function handler(req) {
   }
 
   try {
-    // 检查请求体是否存在
-    if (!req.body) {
-      return new Response(
-        JSON.stringify({ error: 'Request body is empty' }),
-        {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' },
-        }
-      );
-    }
-    
     // 解析请求体
     let prompt, images, options;
     try {
-      const body = await req.json();
+      // 在Edge Runtime中，我们需要先获取文本内容，然后解析JSON
+      const text = await req.text();
+      
+      // 检查请求体是否为空
+      if (!text) {
+        return new Response(
+          JSON.stringify({ error: 'Request body is empty' }),
+          {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
+      }
+      
+      // 解析JSON
+      const body = JSON.parse(text);
       prompt = body.prompt;
       images = body.images || [];
       options = body.options || {};
